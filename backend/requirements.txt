@@ -1,5 +1,5 @@
 # FastAPI backend dependencies (in addition to the top-level requirements.txt
-# which covers the audit logic, QBO, Outlook, Anthropic, etc.)
+# which covers the audit logic, QBO, Outlook, the LLM client, etc.)
 fastapi==0.115.0
 uvicorn[standard]==0.32.0
 python-multipart==0.0.12

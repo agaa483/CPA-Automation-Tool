@@ -29,10 +29,9 @@ document.getElementById("refresh").addEventListener("click", async () => {
     // 2) Clear local extension cache too
     await chrome.storage.local.remove("qba_suggestion_cache_v1");
 
-    // 3) Tell the QBO tab to re-fetch
+    // 3) Reload the QBO tab so it re-fetches
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab && tab.id) {
-      chrome.tabs.sendMessage(tab.id, { action: "refetch" }).catch(() => {});
       chrome.tabs.reload(tab.id);
     }
 

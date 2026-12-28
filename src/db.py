@@ -74,9 +74,3 @@ def add_client(firm_name: str) -> int:
             "INSERT INTO clients (firm_name) VALUES (?)", (firm_name,)
         )
         return cursor.lastrowid
-
-
-def list_clients() -> list:
-    with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM clients").fetchall()
-        return [dict(row) for row in rows]

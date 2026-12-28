@@ -1,4 +1,4 @@
-from datetime import date as date_type, datetime
+from datetime import datetime
 from pathlib import Path
 
 import openpyxl

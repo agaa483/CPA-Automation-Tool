@@ -238,7 +238,7 @@ def fetch_from_sender(
         sender_addr = (from_field.get("emailAddress") or {}).get("address")
 
         # Prefer full body text over preview. Body arrives as either plain text or
-        # HTML; strip tags crudely so Claude sees clean text. Cap length so prompts
+        # HTML; strip tags crudely so the model sees clean text. Cap length so prompts
         # don't explode on huge threads.
         body_obj = m.get("body") or {}
         body_content = body_obj.get("content") or ""
@@ -269,7 +269,7 @@ def search_by_query(
     max_results: int = 10,
 ) -> list[dict]:
     """Free-form Graph $search query, date-windowed around centered_date.
-    Used by the auditor's agentic tool loop so Claude can phrase its own searches."""
+    Used by the auditor's agentic tool loop so the model can phrase its own searches."""
     access_token = refresh_token_if_needed(client_id)
 
     headers = {

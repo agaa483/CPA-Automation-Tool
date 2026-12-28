@@ -5,22 +5,20 @@ in the Authorization header. We verify it against Clerk's public JWKS and
 extract the user ID (`sub` claim).
 """
 import time
-from functools import lru_cache
 
 import httpx
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Header, HTTPException, status
 from jwt import PyJWKClient
 
 from src.config import CLERK_ISSUER, CLERK_JWKS_URL
 
 # Cache the JWKS client across requests (rotates keys internally).
 _jwks_client: PyJWKClient | None = None
-_jwks_last_error: str | None = None
 
 
 def _get_jwks_client() -> PyJWKClient:
-    global _jwks_client, _jwks_last_error
+    global _jwks_client
     if not CLERK_JWKS_URL:
         raise HTTPException(
             status_code=500,

@@ -219,35 +219,12 @@ def _expense_line_category(line) -> str | None:
     return None
 
 
-def _income_line_category(line) -> str | None:
-    for detail_attr in ("SalesItemLineDetail", "GroupLineDetail"):
-        detail = getattr(line, detail_attr, None)
-        if detail is None:
-            continue
-        ref = getattr(detail, "ItemRef", None)
-        if ref is not None:
-            return getattr(ref, "name", None)
-    return None
-
-
 def _deposit_line_category(line) -> str | None:
     detail = getattr(line, "DepositLineDetail", None)
     if detail is None:
         return None
     ref = getattr(detail, "AccountRef", None)
     return getattr(ref, "name", None) if ref else None
-
-
-def _je_line_category(line) -> tuple[str | None, str | None]:
-    """Returns (account_name, posting_type)."""
-    detail = getattr(line, "JournalEntryLineDetail", None)
-    if detail is None:
-        return None, None
-    ref = getattr(detail, "AccountRef", None)
-    return (
-        getattr(ref, "name", None) if ref else None,
-        getattr(detail, "PostingType", None),
-    )
 
 
 def _row(txn, txn_type, line_num, category, line_amount, extra_vendor=None):

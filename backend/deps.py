@@ -48,7 +48,7 @@ def get_firm_id(user_id: str = Depends(current_user_id)) -> int:
         new_firm_id = cur.lastrowid
 
         # Backfill: claim any orphan clients (no firm_id) for this firm.
-        # This is a one-time convenience for dad's setup where existing clients
+        # This is a one-time convenience for the original setup, where existing clients
         # were created before multi-tenancy. Only fires once (subsequent firms
         # start empty).
         orphan_count = conn.execute(

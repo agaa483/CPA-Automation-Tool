@@ -16,7 +16,7 @@ EMAIL_WINDOW_DAYS = 14
 SENDER_WINDOW_DAYS = 30  # Last N days from now when pulling all emails from RECEIPTS_FROM.
 SENDER_MAX_RESULTS = 50  # Cap on emails per audit when in sender-mode.
 MAX_SEARCHES = 3         # Cap on search_emails tool calls (fallback mode only).
-MAX_TURNS = 6            # Cap on total Claude turns (fallback mode only).
+MAX_TURNS = 6            # Cap on total model turns (fallback mode only).
 
 SEARCH_TOOL = {
     "name": "search_emails",
@@ -35,7 +35,7 @@ SEARCH_TOOL = {
                 "type": "string",
                 "description": (
                     "Full-text query searched across subject, body, and sender. "
-                    "Examples: 'Hotel BLU', 'Tania Nursery receipt', '124.50'."
+                    "Examples: 'Example Hotel', 'Garden Center receipt', '124.50'."
                 ),
             },
             "window_days": {
@@ -92,8 +92,8 @@ AUDIT_TOOL = {
                     "For OUTGOING transactions (expenses): cleaned-up vendor/payee "
                     "name extracted from the transaction description or email "
                     "evidence. Examples: 'Zoom' (not "
-                    "'ATM RCR Payment ZOOM.COM 888-799 ZOOM.US CA #9204'), "
-                    "'Kruti Desai' for check payments identified via email, "
+                    "'ATM RCR Payment ZOOM.COM 555-0100 ZOOM.US CA #0000'), "
+                    "'Jane Doe' for check payments identified via email, "
                     "'Constant Contact' for CCI*CONSTANT-CON. Null for incoming "
                     "transactions or when no identifiable payee."
                 ),
@@ -103,8 +103,8 @@ AUDIT_TOOL = {
                 "description": (
                     "For INCOMING transactions (deposits, credits, receipts): "
                     "cleaned-up name of the person or organization that sent "
-                    "the money. Examples: 'Ketan Patel' for an incoming Zelle, "
-                    "'United Arts Council' for a grant deposit, 'Zeffy' for a "
+                    "the money. Examples: 'John Smith' for an incoming Zelle, "
+                    "'Example Foundation' for a grant deposit, 'Zeffy' for a "
                     "platform deposit. Null for outgoing transactions or when "
                     "no identifiable payor."
                 ),
@@ -149,8 +149,8 @@ direction:
 - INCOMING transaction (deposit / money coming in): use suggested_payor for the source of funds
 
 Clean up the name — strip bank codes, phone numbers, ATM prefixes, extra whitespace. \
-Resolve via email evidence when the description is opaque (e.g. "Check 1187" + email \
-listing "Ashwani Arora CPA" → payee is "Ashwani Arora CPA"). Set to null only when there's \
+Resolve via email evidence when the description is opaque (e.g. "Check 1001" + email \
+listing "Example Accounting LLC" → payee is "Example Accounting LLC"). Set to null only when there's \
 no identifiable name.
 
 If you mark is_correct = false, corrected_category MUST be the exact name of an account \
@@ -247,18 +247,11 @@ def _build_suggest_variable_block(transaction: dict, emails: list[dict]) -> str:
     )
 
 
-def _build_suggest_prompt(
-    transaction: dict, emails: list[dict], categories: list[dict]
-) -> str:
-    """Kept for logging / backwards-compat. Returns the full text (chart + variable)."""
-    return _format_chart_block(categories) + "\n\n" + _build_suggest_variable_block(transaction, emails)
-
-
 def suggest_category(client_id: int, transaction: dict) -> AuditDecision:
     """Single-call suggestion for an uncategorized bank transaction.
     Returns AuditDecision where:
-      - is_correct=False + corrected_category set => Claude's suggested category
-      - is_correct=True + corrected_category=None => Claude couldn't determine
+      - is_correct=False + corrected_category set => the model's suggested category
+      - is_correct=True + corrected_category=None => the model couldn't determine
     """
     txn_date = _coerce_date(transaction["txn_date"])
 
@@ -320,7 +313,7 @@ def suggest_category(client_id: int, transaction: dict) -> AuditDecision:
         None,
     )
     if submit is None:
-        raise RuntimeError("Claude did not call submit_audit_decision.")
+        raise RuntimeError("The model did not call submit_audit_decision.")
 
     decision, error = _parse_and_validate_decision(submit.input, valid_category_names)
     if decision is None:
@@ -347,58 +340,6 @@ def _build_audit_variable_block(transaction: dict, emails: list[dict]) -> str:
         "\n"
         "Candidate emails (may include unrelated messages — judge relevance):\n"
         f"{_format_emails_block(emails)}\n"
-        "\n"
-        "Decide whether the existing QBO category is correct. Call submit_audit_decision."
-    )
-
-
-def _build_user_prompt(
-    transaction: dict, emails: list[dict], categories: list[dict]
-) -> str:
-    """Kept for backwards-compat / logging. Returns the full text."""
-    return _format_chart_block(categories) + "\n\n" + _build_audit_variable_block(transaction, emails)
-
-
-def _build_user_prompt_legacy(
-    transaction: dict, emails: list[dict], categories: list[dict]
-) -> str:
-    if categories:
-        chart_lines = [
-            f"- {c['name']}" + (f": {c['description']}" if c.get("description") else "")
-            for c in categories
-        ]
-        chart_block = "\n".join(chart_lines)
-    else:
-        chart_block = "(no categories loaded for this client)"
-
-    if emails:
-        email_blocks = []
-        for e in emails:
-            email_blocks.append(
-                f"Email ID: {e.get('id')}\n"
-                f"  From:    {e.get('sender')}\n"
-                f"  Date:    {e.get('received_at')}\n"
-                f"  Subject: {e.get('subject')}\n"
-                f"  Preview: {e.get('body_preview')}"
-            )
-        email_block = "\n\n".join(email_blocks)
-    else:
-        email_block = "(no candidate emails found for this amount and date window)"
-
-    return (
-        "Transaction to audit:\n"
-        f"  QBO ID:           {transaction.get('qbo_txn_id')}\n"
-        f"  Type:             {transaction.get('txn_type')}\n"
-        f"  Date:             {transaction.get('txn_date')}\n"
-        f"  Amount:           {transaction.get('amount')}\n"
-        f"  Vendor / payee:   {transaction.get('vendor_raw')}\n"
-        f"  Existing QBO category: {transaction.get('current_qbo_category')}\n"
-        "\n"
-        "Chart of accounts (valid corrected_category values):\n"
-        f"{chart_block}\n"
-        "\n"
-        "Candidate emails (may include unrelated messages — judge relevance):\n"
-        f"{email_block}\n"
         "\n"
         "Decide whether the existing QBO category is correct. Call submit_audit_decision."
     )
@@ -436,7 +377,7 @@ def _format_email_results(results: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def _call_claude(client, messages: list[dict]):
+def _call_model(client, messages: list[dict]):
     return client.messages.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
@@ -477,7 +418,7 @@ def audit_transaction(client_id: int, transaction: dict) -> AuditDecision:
 
 def _audit_with_sender(client_id: int, transaction: dict) -> AuditDecision:
     """Single-call audit. Pulls all emails from RECEIPTS_FROM within ±SENDER_WINDOW_DAYS
-    of the txn date and hands the whole batch to Claude in one shot."""
+    of the txn date and hands the whole batch to the model in one shot."""
     txn_date = _coerce_date(transaction["txn_date"])
 
     try:
@@ -538,7 +479,7 @@ def _audit_with_sender(client_id: int, transaction: dict) -> AuditDecision:
         None,
     )
     if submit is None:
-        raise RuntimeError("Claude did not call submit_audit_decision.")
+        raise RuntimeError("The model did not call submit_audit_decision.")
 
     decision, error = _parse_and_validate_decision(submit.input, valid_category_names)
     if decision is not None:
@@ -579,7 +520,7 @@ def _audit_with_sender(client_id: int, transaction: dict) -> AuditDecision:
         None,
     )
     if retry_submit is None:
-        raise RuntimeError("Claude did not call submit_audit_decision on retry.")
+        raise RuntimeError("The model did not call submit_audit_decision on retry.")
     decision, error = _parse_and_validate_decision(retry_submit.input, valid_category_names)
     if decision is None:
         raise RuntimeError(f"Audit failed after retry: {error}")
@@ -591,7 +532,7 @@ def _audit_with_sender(client_id: int, transaction: dict) -> AuditDecision:
 
 
 def _audit_with_tool_loop(client_id: int, transaction: dict) -> AuditDecision:
-    """Fallback when RECEIPTS_FROM isn't set. Pre-fetches by amount, gives Claude
+    """Fallback when RECEIPTS_FROM isn't set. Pre-fetches by amount, gives the model
     a search tool, runs a multi-turn loop."""
     txn_date = _coerce_date(transaction["txn_date"])
     amount = float(transaction["amount"])
@@ -632,7 +573,7 @@ def _audit_with_tool_loop(client_id: int, transaction: dict) -> AuditDecision:
     searches_done = 0
 
     for turn in range(MAX_TURNS):
-        response = _call_claude(client, messages)
+        response = _call_model(client, messages)
         assistant_blocks = _serialize_response(response)
         conversation_log.append({
             "turn": turn + 1,
@@ -642,15 +583,15 @@ def _audit_with_tool_loop(client_id: int, transaction: dict) -> AuditDecision:
 
         tool_uses = [b for b in response.content if getattr(b, "type", None) == "tool_use"]
         if not tool_uses:
-            raise RuntimeError("Claude ended without calling a tool.")
+            raise RuntimeError("The model ended without calling a tool.")
 
-        # If Claude submitted a decision, validate it.
+        # If the model submitted a decision, validate it.
         submit = next((b for b in tool_uses if b.name == "submit_audit_decision"), None)
         if submit is not None:
             decision, error = _parse_and_validate_decision(submit.input, valid_category_names)
             if decision is not None:
                 return _attach_raw(decision, conversation_log, user_prompt)
-            # Invalid — feed the error back and let Claude retry.
+            # Invalid — feed the error back and let the model retry.
             messages.append({"role": "assistant", "content": response.content})
             tool_results = []
             for tu in tool_uses:
@@ -676,7 +617,7 @@ def _audit_with_tool_loop(client_id: int, transaction: dict) -> AuditDecision:
             messages.append({"role": "user", "content": tool_results})
             continue
 
-        # No submit — Claude is searching. Execute each search_emails call.
+        # No submit — the model is searching. Execute each search_emails call.
         messages.append({"role": "assistant", "content": response.content})
         tool_results = []
         for tu in tool_uses:

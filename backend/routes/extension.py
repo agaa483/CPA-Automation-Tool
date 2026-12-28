@@ -38,7 +38,7 @@ def _ensure_tokens_table() -> None:
             """
         )
         # Cache table so repeated categorize calls for the same (client, txn)
-        # combo don't re-run Claude. Extension refreshes → free cache hits.
+        # combo don't re-run the model. Extension refreshes → free cache hits.
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS extension_suggestion_cache (
@@ -197,7 +197,7 @@ def categorize(
     for t in payload.txns:
         ckey = _content_key(t)
 
-        # 1) Cache hit — return persisted suggestion without hitting Claude.
+        # 1) Cache hit — return persisted suggestion without hitting the model.
         with db.get_connection() as conn:
             cached = conn.execute(
                 """
@@ -219,7 +219,7 @@ def categorize(
             ))
             continue
 
-        # 2) Cache miss — run Claude, then persist.
+        # 2) Cache miss — run the model, then persist.
         txn_dict = {
             "txn_date": _parse_date(t.date),
             "amount": abs(t.amount),

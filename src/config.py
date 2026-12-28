@@ -43,7 +43,7 @@ CLERK_PUBLISHABLE_KEY = os.getenv("CLERK_PUBLISHABLE_KEY", "")
 
 def _clerk_frontend_api() -> str | None:
     """Decode the frontend API host from the Clerk publishable key.
-    e.g. 'pk_test_Z3JhdGVmdWwtZmlzaC0zLmNsZXJrLmFjY291bnRzLmRldiQ' -> 'grateful-fish-3.clerk.accounts.dev'
+    e.g. 'pk_test_<base64 of host + $>' -> 'your-app.clerk.accounts.dev'
     """
     import base64
     if not CLERK_PUBLISHABLE_KEY:
@@ -64,5 +64,5 @@ CLERK_ISSUER = f"https://{CLERK_FRONTEND_API}" if CLERK_FRONTEND_API else None
 
 # Optional: scope all receipt searches to a single sender address.
 # When set, the auditor pre-fetches every email from this sender within a date
-# window of the transaction and hands the full batch to Claude in one call.
+# window of the transaction and hands the full batch to the model in one call.
 RECEIPTS_FROM = (os.getenv("RECEIPTS_FROM") or "").strip() or None
